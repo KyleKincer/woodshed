@@ -63,6 +63,7 @@ export function mountMapTools(el, {session, mapSession, registry = appRegistry, 
     menu = Menu.open([
       // Also in the empty sections lane; here it can be run again while a suggestion waits for review.
       ...(map.isReal && !map.hasSections ? [{command: C.suggest}, {type: 'separator'}] : []),
+      ...(map.isReal ? [{command: C.steady}, {type: 'separator'}] : []),
       {command: C.calibrate},
       {id: 'map-snap-taps', type: 'checkbox', label: COPY.snapTaps, checked: snapTaps(), run: () => prefs.set?.('edit.map.tapSnap', !snapTaps())},
     ], {anchor: more.el, label: COPY.moreTools, registry, onClose: () => { more.el.setAttribute('aria-expanded', 'false'); menu = null; }});

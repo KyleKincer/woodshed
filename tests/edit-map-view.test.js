@@ -33,6 +33,7 @@ import {defineTransportCommands} from '../src/stage/transport-commands.js';
 import {clearHatchCache} from '../src/stage/wave-render.js';
 import {createMapSession, MAP_SESSION_COPY} from '../src/edit/map/session.js';
 import {COPY, CONTROLS, MAPPING, MAP_COMMANDS as C, MAP_SCOPE} from '../src/edit/map/map.copy.js';
+import {fitQpm} from '../shared/song-map.ts';
 import {DIGIT_IDS, MAP_COMMAND_IDS, defineMapCommands, mapCommandDefs} from '../src/edit/map/commands.js';
 import {FAKE_TIMERS, createClock, installFakeAudio} from './helpers/fake-audio.js';
 import {createTestSession, settle} from './helpers/test-session.js';
@@ -376,13 +377,43 @@ describe.skipIf(!viewModule)('the mounted view', () => {
     // Find a chart… opens Find.
     one(tools, 'button', COPY.find).click();
     expect(b.router.calls.at(-1)[0]).toBe(`/s/${encodeURIComponent(b.ts.session.id)}/edit/map/find`);
-    // More tools: Calibrate tap timing… and Snap taps to drum hits (a device pref).
+    // More tools: Set one tempo…, Calibrate tap timing… and Snap taps to drum hits (a device pref).
     one(tools, 'button', COPY.moreTools).click();
     const items = [...document.querySelectorAll('.ui-menu [role^=menuitem]')];
     expect(items.map((i) => [i.getAttribute('role'), nameOf(i)])).toEqual(CONTROLS.filter((r) => r.context === 'more').map((r) => [r.role, r.name]));
-    expect(items[1].getAttribute('aria-checked')).toBe('true');
-    items[1].click();
+    expect(items[2].getAttribute('aria-checked')).toBe('true');
+    items[2].click();
     expect(b.prefs.get('edit.map.tapSnap')).toBe(false);
+  });
+
+  test('Set one tempo… (inspector) opens a form with the best-fit tempo; submitting replaces every pin in one undo step', async () => {
+    const b = await bed();
+    b.map.edit((d) => { d.pins.push({position: {n: 16, d: 1}, time: 8.2}, {position: {n: 32, d: 1}, time: 16.1}); }, 'pin');
+    const pinsBefore = b.map.data.pins.length;
+    frame();
+    expect(b.reg.isEnabled(C.steady)).toBe(true);
+    one(b.inspectorEl, 'button', COPY.steady).click();
+    // The form loads on demand.
+    const dialog = await vi.waitFor(() => { const d = document.querySelector('dialog'); if (!d) throw new Error('no dialog yet'); return d; });
+    expect(dialog?.querySelector('.ui-dialog-title')?.textContent).toBe(COPY.steadyTitle);
+    const bpm = dialog.querySelector('input[name=bpm]'), meter = dialog.querySelector('input[name=meter]');
+    expect(Number(bpm.value)).toBeCloseTo(fitQpm(b.map.data), 2);       // least squares through the pins
+    expect(meter.value).toBe('4/4');
+    meter.value = '4/5';
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', {cancelable: true, bubbles: true}));
+    await settle();
+    expect(dialog.querySelector('.ui-dialog-field-error:not([hidden])')?.textContent).toBe(COPY.steadyMeterBad);
+    expect(b.map.data.pins).toHaveLength(pinsBefore);
+    bpm.value = '100';
+    meter.value = '3/4';
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', {cancelable: true, bubbles: true}));
+    await settle();
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(b.map.data.pins).toHaveLength(1);
+    expect(b.map.measure(0)).toMatchObject({numerator: 3, denominator: 4});
+    expect(b.map.bpmAt(0)).toBeCloseTo(100, 6);
+    b.mapSession.undo();
+    expect(b.map.data.pins).toHaveLength(pinsBefore);
   });
 
   test('a tool that cannot run says why in its tooltip, not inside the toolbar button', async () => {

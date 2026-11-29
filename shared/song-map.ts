@@ -580,6 +580,65 @@ export function fromTaps(taps:number[], duration:number, {numerator = 4}:{numera
   return data;
 }
 
+// ---- one steady tempo (start over) ----------------------------------------
+/**
+ * The constant tempo that best fits a map's pins, in quarter notes per minute:
+ * least squares of pin time over musical position. With fewer than two pins it
+ * is the map's own open tempo.
+ */
+export function fitQpm(data:SongMapData):number {
+  const points = data.pins.map((p):[number, number] => [number(p.position), p.time]);
+  if (points.length >= 2) {
+    const {period} = fitLine(points);
+    if (period > 0 && Number.isFinite(period)) return clamp(60 / period, MIN_QPM, MAX_QPM);
+  }
+  return clamp(compile(data).tail * 60, MIN_QPM, MAX_QPM);
+}
+
+/** The meter most bars of a map use (a pickup aside). */
+export function commonMeter(data:SongMapData, duration:number):{numerator:number; denominator:number} {
+  const bars = barsOf(data, duration), full = bars.filter(b => !b.pickup), counted = full.length ? full : bars;
+  const counts = new Map<string, {numerator:number; denominator:number; n:number}>();
+  for (const b of counted) {
+    const key = `${b.numerator}/${b.denominator}`, row = counts.get(key) ?? {numerator: b.numerator, denominator: b.denominator, n: 0};
+    row.n++; counts.set(key, row);
+  }
+  let best = {numerator: 4, denominator: 4, n: 0};
+  counts.forEach(row => { if (row.n > best.n) best = row; });
+  return {numerator: best.numerator, denominator: best.denominator};
+}
+
+/**
+ * Throw a map away for one steady tempo: `bpm` counts the meter's felt pulse
+ * (♩. in 6/8), and the bar lines fall so that `anchor` (a recording time) is a
+ * downbeat. Section labels move to the bar nearest where they started, and
+ * bar N keeps its id so drum notes stay attached to it. The result is a
+ * single pin and an open tempo, so a typed tempo goes on editing it.
+ */
+export function steadyMap(data:SongMapData, duration:number, {bpm, numerator, denominator, anchor}:{bpm:number; numerator:number; denominator:number; anchor:number}):SongMapData {
+  if (!Number.isInteger(numerator) || numerator < 1 || numerator > 16) throw new Error('A bar has between 1 and 16 beats.');
+  if (![1, 2, 4, 8, 16].includes(denominator)) throw new Error('Choose a unit of 1, 2, 4, 8 or 16.');
+  const measure:Measure = {id: id(), numerator, denominator, length: fraction(4 * numerator, denominator), label: ''};
+  const qpm = bpm * pulseOf(measure);
+  if (!(qpm >= MIN_QPM && qpm <= MAX_QPM)) throw new Error('Choose a tempo between 10 and 1000 BPM.');
+  const bar = number(measure.length) * 60 / qpm, at = clamp(Number.isFinite(anchor) ? anchor : 0, 0, duration);
+  // The first downbeat at or after the start of the recording that lands the anchor on a bar line.
+  let first = at - Math.floor(at / bar + 1e-9) * bar;
+  if (first >= bar - 1e-6) first = 0;
+  const next = defaultSongMap(duration, qpm, numerator, denominator, first);
+  next.measures.forEach((m, i) => { if (data.measures[i]) m.id = data.measures[i].id; });
+  const old = barsOf(data, duration), fresh = barsOf(next, duration);
+  for (const b of old) {
+    const label = sectionLabelOf(b);
+    if (!label) continue;
+    const target = nearestBar(fresh, b.t0);
+    const m = next.measures[target.index];
+    if (!m.label) m.label = label;
+  }
+  validateSongMap(next);
+  return next;
+}
+
 // ---- markers and suggested sections become section labels (§4.5, D47) -----
 export type MarkerInput = {id:string; t:number; label?:string; deleted?:boolean};
 export type SuggestionBlock = {t0:number; label?:string; confidence?:number};

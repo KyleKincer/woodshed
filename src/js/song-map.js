@@ -16,7 +16,7 @@ const EPS = 1e-9;
  */
 export const REASON_ORIGIN = Object.freeze({
   pin: 'edited', nudge: 'edited', renumber: 'edited', meter: 'edited', unpin: 'edited', ramp: 'edited', tempo: 'edited',
-  scale: 'edited', bar: 'edited', drag: 'edited', label: 'edited', sections: 'edited', edit: 'edited',
+  scale: 'edited', bar: 'edited', drag: 'edited', label: 'edited', sections: 'edited', edit: 'edited', steady: 'edited',
   tap: 'tapped', tapBeat: 'tapped',
   detect: 'detected',
   'tempo-source': 'imported', timeline: 'imported', 'part-fit': 'imported', adopt: 'imported',

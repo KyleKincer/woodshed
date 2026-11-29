@@ -24,7 +24,7 @@
 // the model and the drum-part guards come back as tone 'error' and change nothing.
 import {fraction, number, compare, beatGroups} from '../../../shared/notation.ts';
 import {pin, unpin, renumberPin, editBars, rebarBars, beatsPinnedNear, setMeter, meterRun, scaleTempo, fullLength, sameMeter,
-  pulseOf, hasPickup, sectionLabelOf, sectionsFromMarkers, applySuggestion, MIN_QPM, MAX_QPM} from '../../../shared/song-map.ts';
+  pulseOf, hasPickup, sectionLabelOf, sectionsFromMarkers, applySuggestion, steadyMap, fitQpm, commonMeter, MIN_QPM, MAX_QPM} from '../../../shared/song-map.ts';
 import {signal, computed, readonly, batch} from '../../app/store.js';
 import {detectOnsets, nearestOnset} from '../../js/onsets.js';
 
@@ -87,6 +87,8 @@ export const MAP_SESSION_COPY = Object.freeze({
   tempoNumber: 'Type a tempo in BPM.',
   doubled: 'Doubled the tempo. Every pin stayed where it was.',
   halved: 'Halved the tempo. Every pin stayed where it was.',
+  steady: (bpm, meter, removed) => `One steady tempo: ${bpmText(bpm)} BPM in ${meter}${removed ? ` · removed ${plural(removed, 'pin')}` : ''}. Undo puts the old map back.`,
+  meterText: 'Type a time signature like 4/4, 3/4 or 6/8.',
   undone: 'Undone.', redone: 'Redone.', nothingToUndo: 'Nothing to undo.', nothingToRedo: 'Nothing to redo.',
   noEarlierPin: 'No earlier pin or meter change.', noLaterPin: 'No later pin or meter change.',
   countIn: 'Taps start after the count-in.',
@@ -541,6 +543,48 @@ export function createMapSession({engine, metronome, map, prefs, hooks = {}}) {
     return true;
   }
 
+  // ---- one steady tempo -----------------------------------------------------------------
+  /**
+   * The Set one tempo… form's starting values: the tempo that best fits the current pins (in the common
+   * meter's felt pulse), that meter, and the selected line, which becomes a downbeat.
+   */
+  function steadyDefaults() {
+    const meter = commonMeter(map.data, duration());
+    const pulse = pulseOf({numerator: meter.numerator, denominator: meter.denominator, length: fraction(4 * meter.numerator, meter.denominator)});
+    const q = cursorQ.peek();
+    return {bpm: Math.round(fitQpm(map.data) / pulse * 100) / 100, meter: `${meter.numerator}/${meter.denominator}`,
+      ...meter, pins: map.data.pins.length, anchor: timeOf(q), at: describe(q)};
+  }
+  /** Parse "7/8" (or a bare "3", over 4). Null when it is not a meter Woodshed can count. */
+  function parseMeter(text) {
+    const match = /^\s*(\d{1,2})\s*(?:\/\s*(\d{1,2}))?\s*$/.exec(String(text ?? ''));
+    if (!match) return null;
+    const numerator = Number(match[1]), denominator = match[2] === undefined ? 4 : Number(match[2]);
+    return numerator >= 1 && numerator <= 16 && UNITS.includes(denominator) ? {numerator, denominator} : null;
+  }
+  /**
+   * Replace every pin with one steady tempo (one undo step): `bpm` in the meter's felt pulse, `meter` like
+   * '4/4'. The selected line becomes a downbeat; section labels move to the nearest bar.
+   */
+  function steadyTempo({bpm, meter} = {}) {
+    if (!editable()) return false;
+    const value = Number(bpm);
+    if (!(value > 0)) { say(MAP_SESSION_COPY.tempoNumber, 'error'); return false; }
+    const m = typeof meter === 'object' && meter ? meter : parseMeter(meter);
+    if (!m) { say(MAP_SESSION_COPY.meterText, 'error'); return false; }
+    const before = map.data.pins.length, anchor = timeOf(cursorQ.peek());
+    const ok = attempt(() => map.replace(steadyMap(map.data, duration(), {bpm: value, numerator: m.numerator, denominator: m.denominator, anchor}), 'steady'));
+    if (ok === FAILED) return false;
+    const list = navigable(), near = map.nearestLine(anchor, {bars: true});
+    const text = MAP_SESSION_COPY.steady(value, `${m.numerator}/${m.denominator}`, Math.max(0, before - map.data.pins.length));
+    batch(() => {
+      cursorQ.value = near ? list[lineIndex(list, near.q)].q : fraction(0);
+      say(text, 'ok');
+    });
+    status(text, {tone: 'ok', action: {label: MAP_SESSION_COPY.undoAction, run: () => history(false)}});
+    return true;
+  }
+
   // ---- taps -----------------------------------------------------------------------------
   /**
    * The audio-context time of the sample heard when `event` happened: the
@@ -921,7 +965,7 @@ export function createMapSession({engine, metronome, map, prefs, hooks = {}}) {
     span, canUndo, canRedo, review: readonly(review),
     select, selectNear, step, first, last, typeDigit, backspaceDigit, commitDigits, clearDigits, goToBar,
     pinDownbeat: (event) => tap('D', event), pinBeat: (event) => tap('T', event), pinLine, unpin: unpinLine, nudge, renumber, renumberTo,
-    changeBeats, applyBar, toggleRamp, scale, tail, setTempoOpenSpan,
+    changeBeats, applyBar, toggleRamp, scale, tail, setTempoOpenSpan, steadyDefaults, steadyTempo, parseMeter,
     tap, tapAlong, startCalibration, togglePreview,
     setLabel, moveSectionBoundary, addSectionAt, markersToSections,
     reviewSuggestion, setSuggestionBlock, applySuggestionReview,

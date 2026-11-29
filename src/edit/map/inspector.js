@@ -247,8 +247,11 @@ export function mountInspector(el, {session, mapSession, registry = appRegistry,
     const halve = commandButton({label: COPY.halve, command: C.halve, attrs: {'aria-label': COPY.halveName}});
     const tailDown = commandButton({label: '−', command: C.tailDown, attrs: {'aria-label': COPY.tailDown}, hint: false});
     const tailUp = commandButton({label: '+', command: C.tailUp, attrs: {'aria-label': COPY.tailUp}, hint: false});
+    // Set one tempo…: a detected or imported map that is wrong all through is one step to replace, not hundreds of unpins.
+    const steady = commandButton({label: COPY.steady, command: C.steady, variant: 'quiet', hint: false});
     const tempo = section(COPY.tempo, tempoField.el, tempoRead, row(ramp.el),
-      h('div', {class: 'map-insp-row map-insp-scale'}, double.el, halve.el, h('span', {class: 'map-field-label', attrs: {'aria-hidden': 'true'}}, COPY.tail), tailDown.el, tailUp.el));
+      h('div', {class: 'map-insp-row map-insp-scale'}, double.el, halve.el, h('span', {class: 'map-field-label', attrs: {'aria-hidden': 'true'}}, COPY.tail), tailDown.el, tailUp.el),
+      row(steady.el));
 
     // Pin
     const pinState = h('p', {class: 'map-pin-state', dataset: {testid: 'map-pin-state'}}, h('span', {class: 'map-pin-text'}), h('span', {class: 'map-insp-sub'}));
