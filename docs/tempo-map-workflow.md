@@ -145,7 +145,7 @@ Two details make taps usable as data rather than rough hints:
   - Pins can be dragged.
   - Preview taps (D/T while the loop plays) re-pin the nearest line.
 - **Storage.** `song.tempo.songMap` holds `{version:1, measures, pins:[{position, time, ramp?}], tailQpm?}`. Each save also writes the map's pulses in the pre-1.6 `detected` shape, so older desktop builds keep the same clicks. An untouched pre-1.6 map is saved unchanged. The bar limit rose from 512 to 1024.
-- **Not built yet:** Simplify (thin pins on clicked songs) and re-detecting from the cursor onward.
+- **Not built yet:** Simplify (thin pins on clicked songs) and re-detecting from the cursor onward. 2.10 added the blunt version of Simplify: **Set one tempo…** replaces every pin with one steady tempo, anchored so the selected line is a downbeat (`steadyMap` in `shared/song-map.ts`).
 
 ## 1.6.1 interface pass
 

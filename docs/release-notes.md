@@ -1,3 +1,7 @@
+Woodshed 2.10.0 lets you throw a tempo map away and start from one tempo.
+
+- **Edit · Map: Set one tempo….** Beat detection pins every beat it hears, so a map it got wrong meant unpinning hundreds of pins one at a time. Set one tempo… replaces them all with one steady tempo in one step. Select a bar line you trust, then type the tempo and time signature. The form starts at the tempo that best fits the current map. The line you selected becomes a downbeat, section labels move to the nearest bar, and Undo puts the old map back. It's in the inspector's Tempo section and in the toolbar's ⋯ menu.
+
 Woodshed 2.9.0 finishes Edit · Chart and starts on Edit · Map.
 
 - **Edit · Map: the tools are in the toolbar.** Tap along, Preview, Detect beats and Find a chart… used to be the last section of the inspector, about two screens down. They now sit at the right end of the toolbar. The ⋯ button beside them has Calibrate tap timing… and Snap taps to drum hits. A song with no sections offers Suggest sections in the empty sections lane.

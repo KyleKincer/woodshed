@@ -146,7 +146,7 @@ describe('the scanner', () => {
 describe('REASON_ORIGIN', () => {
   test('is exhaustive and maps every reason to a known origin or to "keep"', () => {
     expect(Object.keys(REASON_ORIGIN).sort()).toEqual(['adopt', 'bar', 'detect', 'drag', 'edit', 'label', 'meter', 'nudge', 'part-fit', 'pin', 'ramp',
-      'renumber', 'restore', 'scale', 'sections', 'tap', 'tapBeat', 'tempo', 'tempo-source', 'tempo-source-cancel', 'timeline', 'unpin'].sort());
+      'renumber', 'restore', 'scale', 'sections', 'steady', 'tap', 'tapBeat', 'tempo', 'tempo-source', 'tempo-source-cancel', 'timeline', 'unpin'].sort());
     for (const origin of Object.values(REASON_ORIGIN)) expect(origin === null || ORIGINS.includes(origin)).toBe(true);
     expect(Object.isFrozen(REASON_ORIGIN)).toBe(true);
   });

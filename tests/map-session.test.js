@@ -380,6 +380,69 @@ describe('tempo: ramps, open spans, ×2 ÷2', () => {
   });
 });
 
+describe('Set one tempo (replace a detected map)', () => {
+  /** A detected map that pins every beat: ~117 BPM with ±15 ms of wobble, a downbeat every 4, 60 s long. */
+  const wobbly = (duration = 60) => {
+    const beats = [];
+    for (let i = 0, t = 0.4; t < duration - 0.1; i++, t = 0.4 + i * (60 / 117)) beats.push({time: t + 0.015 * Math.sin(i * 1.7), downbeat: i % 4 === 0});
+    return {songMap: {...fromBeats(beats, duration), origin: 'detected'}};
+  };
+
+  test('replaces every pin with one tempo in one undo step; the selected line becomes a downbeat', async () => {
+    await open({tempo: wobbly(), duration: 60});
+    const pins = map.data.pins.length;
+    expect(pins).toBeGreaterThan(100);
+    const start = session.steadyDefaults();
+    expect(start.bpm).toBeCloseTo(117, 0);
+    expect(start.meter).toBe('4/4');
+    expect(start.pins).toBe(pins);
+    // Select beat 3 of a bar: it is the real downbeat (the detector was two beats off).
+    const line = map.lines.find((l) => !l.downbeat && map.timeAt(l.q) > 20);
+    session.select(line.q);
+    const anchor = map.timeAt(line.q);
+    expect(session.steadyTempo({bpm: 120, meter: '4/4'})).toBe(true);
+    expect(map.data.pins).toHaveLength(1);
+    expect(map.data.origin).toBe('edited');
+    expect(span().tempo.bpm).toBeCloseTo(120, 6);
+    expect(span().downbeat).toBe(true);
+    expect(span().tempo.editable).toBe(true);                 // one pin: the ♩ field keeps editing it
+    expect(map.timeAt(session.cursorQ.value)).toBeCloseTo(anchor, 6);
+    expect(text()).toBe(MAP_SESSION_COPY.steady(120, '4/4', pins - 1));
+    expect(tone()).toBe('ok');
+    // A downbeat every 2 s from the anchor, both ways.
+    const bars = map.bars.map((b) => b.t0);
+    expect(bars.every((t) => Math.abs(((t - anchor) / 2) - Math.round((t - anchor) / 2)) < 1e-6)).toBe(true);
+    expect(bars[0]).toBeGreaterThanOrEqual(0);
+    expect(bars[0]).toBeLessThan(2);
+    session.undo();
+    expect(map.data.pins).toHaveLength(pins);
+    expect(map.data.origin).toBe('detected');
+  });
+
+  test('keeps section labels on the nearest bar, counts 6/8 in dotted quarters, and refuses junk', async () => {
+    await open({tempo: structuredClone(sectioned.tempo), duration: 128});
+    session.select(fraction(0));
+    expect(session.steadyTempo({bpm: 60, meter: '6/8'})).toBe(true);
+    expect(map.measure(0)).toMatchObject({numerator: 6, denominator: 8});
+    expect(span().tempo.bpm).toBeCloseTo(60, 6);
+    expect(map.bars[1].t0).toBeCloseTo(2, 6);                 // two dotted quarters at 60 = 2 s a bar
+    // Sections started every 16 s; at 2 s a bar they land on bars 1, 9, 17 …
+    expect(map.sections.map((x) => [x.label, x.t0])).toEqual(map.sections.map((x, i) => [x.label, i * 16]));
+    expect(map.sections[0].label).toBe('Intro');
+    const before = map.revision;
+    expect(session.steadyTempo({bpm: 0, meter: '4/4'})).toBe(false);
+    expect(text()).toBe(MAP_SESSION_COPY.tempoNumber);
+    expect(session.steadyTempo({bpm: 100, meter: '4/5'})).toBe(false);
+    expect(text()).toBe(MAP_SESSION_COPY.meterText);
+    expect(session.steadyTempo({bpm: 5000, meter: '4/4'})).toBe(false);
+    expect(tone()).toBe('error');
+    expect(map.revision).toBe(before);
+    expect(session.parseMeter(' 7 / 8 ')).toEqual({numerator: 7, denominator: 8});
+    expect(session.parseMeter('3')).toEqual({numerator: 3, denominator: 4});
+    expect(session.parseMeter('17/4')).toBeNull();
+  });
+});
+
 describe('taps', () => {
   test('a tap pass pins line after line, is one undo step, and ends when the transport stops', async () => {
     const {h} = await open();

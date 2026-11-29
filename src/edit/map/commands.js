@@ -34,7 +34,7 @@ export const MAP_COMMAND_IDS = Object.freeze([
   C.renumberBack, C.renumberFwd, C.renumberBeatBack, C.renumberBeatFwd,
   C.beatsDown, C.beatsUp, C.beatsDownBar, C.beatsUpBar, C.tailDown, C.tailUp, C.tailDownFine, C.tailUpFine,
   C.editBar, C.ramp, C.preview, C.double, C.halve, C.addSection, C.grid, C.snap,
-  C.zoomIn, C.zoomOut, C.fit, C.zoomSelection, C.tapAlong, C.calibrate, C.markersToSections,
+  C.zoomIn, C.zoomOut, C.fit, C.zoomSelection, C.tapAlong, C.calibrate, C.markersToSections, C.steady,
 ]);
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -172,6 +172,8 @@ export function mapCommandDefs() {
       checked: (c) => !!peek(mapOf(c)?.previewing),
       run: ms((m) => { void m.togglePreview(); }),
     },
+    // Set one tempo…: the form loads on demand (D46: definitions stay eager and cheap).
+    edit(C.steady, T.steady, [], ms((m) => { void import('./steady.js').then(({openSteadyTempo}) => openSteadyTempo(m)); }), {icon: 'metronome'}),
     edit(C.double, T.double, ['*'], ms((m) => m.scale(2))),
     edit(C.halve, T.halve, ['/'], ms((m) => m.scale(0.5))),
     edit(C.addSection, T.addSection, ['KeyS'], (c) => mapOf(c).addSectionAt(playhead(c)), {icon: 'flag'}),
